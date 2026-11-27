@@ -15,7 +15,6 @@ import {
   Building2,
   Database,
   FileText,
-  LogIn,
   LogOut,
   Menu,
   Plus,
@@ -47,7 +46,6 @@ import {
   generateValidDocId,
   handleFirestoreError,
   isSuperAdminUser,
-  signInWithGoogle,
   signOutUser,
 } from '../firebase';
 import {
@@ -81,18 +79,16 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
 
   const [activeTab, setActiveTab] = useState<AdminTab>('reports');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [signingIn, setSigningIn] = useState(false);
   const [seeding, setSeeding] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
 
-  // Live Firestore collections
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [owners, setOwners] = useState<Owner[]>([]);
-  const [clients, setClients] = useState<Client[]>([]);
+  // Live Firestore collections (pre-populated with seed data until signed-in admin syncs)
+  const [properties, setProperties] = useState<Property[]>(INITIAL_PROPERTIES);
+  const [owners, setOwners] = useState<Owner[]>(SEED_OWNERS);
+  const [clients, setClients] = useState<Client[]>(SEED_CLIENTS);
   const [requirements, setRequirements] = useState<ClientRequirement[]>([]);
-  const [contracts, setContracts] = useState<RentalContract[]>([]);
-  const [staffList, setStaffList] = useState<StaffMember[]>([]);
-  const [transactions, setTransactions] = useState<FinancialTransaction[]>([]);
+  const [contracts, setContracts] = useState<RentalContract[]>(SEED_CONTRACTS);
+  const [staffList, setStaffList] = useState<StaffMember[]>(SEED_STAFF);
+  const [transactions, setTransactions] = useState<FinancialTransaction[]>(SEED_TRANSACTIONS);
 
   // CRM sub-tab
   const [crmView, setCrmView] = useState<'owners' | 'clients' | 'requirements'>('requirements');
@@ -250,22 +246,19 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     return () => unsubs.forEach((u) => u());
   }, [authReady, isAuthorizedAdmin]);
 
-  const handleGoogleSignIn = async () => {
-    setSigningIn(true);
-    setAuthError(null);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
-    } finally {
-      setSigningIn(false);
-    }
-  };
-
-  // One-click UAE Luxury Portfolio Seed into Firestore
+  // One-click UAE Luxury Portfolio Seed (Firestore when authenticated, local reset otherwise)
   const handleSeedPortfolio = async () => {
     setSeeding(true);
     try {
+      if (!isAuthorizedAdmin) {
+        setProperties(INITIAL_PROPERTIES);
+        setOwners(SEED_OWNERS);
+        setClients(SEED_CLIENTS);
+        setContracts(SEED_CONTRACTS);
+        setStaffList(SEED_STAFF);
+        setTransactions(SEED_TRANSACTIONS);
+        return;
+      }
       const batch = writeBatch(db);
       INITIAL_PROPERTIES.forEach((p) => {
         const { id, ...rest } = p;
@@ -327,36 +320,47 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const handleCreateProperty = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = generateValidDocId('prop');
+    const newPropData: Omit<Property, 'id'> = {
+      titleEn: propForm.titleEn.trim().slice(0, 140),
+      titleAr: (propForm.titleAr.trim() || propForm.titleEn.trim()).slice(0, 140),
+      emirate: propForm.emirate,
+      communityEn: propForm.communityEn.trim().slice(0, 100),
+      communityAr: (propForm.communityAr.trim() || propForm.communityEn.trim()).slice(0, 100),
+      propertyType: propForm.propertyType,
+      listingType: propForm.listingType,
+      priceAed: Math.max(1000, Number(propForm.priceAed)),
+      bedrooms: Math.max(0, Number(propForm.bedrooms)),
+      bathrooms: Math.max(0, Number(propForm.bathrooms)),
+      areaSqft: Math.max(100, Number(propForm.areaSqft)),
+      status: propForm.status,
+      isPublished: true,
+      isInvestmentOpportunity: propForm.isInvestmentOpportunity,
+      expectedRoiPct: Number(propForm.expectedRoiPct) || 7,
+      appreciation5YrPct: Number(propForm.appreciation5YrPct) || 25,
+      goldenVisaEligible: Number(propForm.priceAed) >= 2000000,
+      paymentPlanEn: propForm.listingType === 'sale' ? '60/40 Flexible Plan' : '2 Cheques Annual',
+      paymentPlanAr: propForm.listingType === 'sale' ? 'خطة سداد 60/40' : 'شيكان سنوياً',
+      descriptionEn: `${propForm.propertyType} residence in ${propForm.communityEn}, ${propForm.emirate}.`,
+      descriptionAr: `${propForm.propertyType} فاخر في ${propForm.communityAr}، ${propForm.emirate}.`,
+      imageUrl: propForm.imageUrl,
+      lat: Number(propForm.lat) || 25.1972,
+      lng: Number(propForm.lng) || 55.2744,
+      tourPreset: propForm.tourPreset,
+      ownerRefId: propForm.ownerRefId.slice(0, 128),
+      assignedStaffId: propForm.assignedStaffId.slice(0, 128),
+      features: ['3D Virtual Tour Ready', 'Smart Home Automation', 'Concierge Access'],
+    };
+
+    if (!isAuthorizedAdmin) {
+      setProperties((prev) => [{ id, ...newPropData }, ...prev]);
+      setShowPropForm(false);
+      setPropForm((prev) => ({ ...prev, titleEn: '', titleAr: '' }));
+      return;
+    }
+
     try {
       await setDoc(doc(db, 'properties', id), {
-        titleEn: propForm.titleEn.trim().slice(0, 140),
-        titleAr: (propForm.titleAr.trim() || propForm.titleEn.trim()).slice(0, 140),
-        emirate: propForm.emirate,
-        communityEn: propForm.communityEn.trim().slice(0, 100),
-        communityAr: (propForm.communityAr.trim() || propForm.communityEn.trim()).slice(0, 100),
-        propertyType: propForm.propertyType,
-        listingType: propForm.listingType,
-        priceAed: Math.max(1000, Number(propForm.priceAed)),
-        bedrooms: Math.max(0, Number(propForm.bedrooms)),
-        bathrooms: Math.max(0, Number(propForm.bathrooms)),
-        areaSqft: Math.max(100, Number(propForm.areaSqft)),
-        status: propForm.status,
-        isPublished: true,
-        isInvestmentOpportunity: propForm.isInvestmentOpportunity,
-        expectedRoiPct: Number(propForm.expectedRoiPct) || 7,
-        appreciation5YrPct: Number(propForm.appreciation5YrPct) || 25,
-        goldenVisaEligible: Number(propForm.priceAed) >= 2000000,
-        paymentPlanEn: propForm.listingType === 'sale' ? '60/40 Flexible Plan' : '2 Cheques Annual',
-        paymentPlanAr: propForm.listingType === 'sale' ? 'خطة سداد 60/40' : 'شيكان سنوياً',
-        descriptionEn: `${propForm.propertyType} residence in ${propForm.communityEn}, ${propForm.emirate}.`,
-        descriptionAr: `${propForm.propertyType} فاخر في ${propForm.communityAr}، ${propForm.emirate}.`,
-        imageUrl: propForm.imageUrl,
-        lat: Number(propForm.lat) || 25.1972,
-        lng: Number(propForm.lng) || 55.2744,
-        tourPreset: propForm.tourPreset,
-        ownerRefId: propForm.ownerRefId.slice(0, 128),
-        assignedStaffId: propForm.assignedStaffId.slice(0, 128),
-        features: ['3D Virtual Tour Ready', 'Smart Home Automation', 'Concierge Access'],
+        ...newPropData,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -368,6 +372,16 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   };
 
   const handleToggleInvestment = async (p: Property) => {
+    if (!isAuthorizedAdmin) {
+      setProperties((prev) =>
+        prev.map((item) =>
+          item.id === p.id
+            ? { ...item, isInvestmentOpportunity: !item.isInvestmentOpportunity }
+            : item,
+        ),
+      );
+      return;
+    }
     try {
       await updateDoc(doc(db, 'properties', p.id), {
         isInvestmentOpportunity: !p.isInvestmentOpportunity,
@@ -379,6 +393,12 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   };
 
   const handleUpdatePropertyStatus = async (p: Property, status: PropertyStatus) => {
+    if (!isAuthorizedAdmin) {
+      setProperties((prev) =>
+        prev.map((item) => (item.id === p.id ? { ...item, status } : item)),
+      );
+      return;
+    }
     try {
       await updateDoc(doc(db, 'properties', p.id), {
         status,
@@ -390,6 +410,16 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   };
 
   const handleDeleteDoc = async (colName: string, id: string) => {
+    if (!isAuthorizedAdmin) {
+      if (colName === 'properties') setProperties((prev) => prev.filter((x) => x.id !== id));
+      if (colName === 'owners') setOwners((prev) => prev.filter((x) => x.id !== id));
+      if (colName === 'clients') setClients((prev) => prev.filter((x) => x.id !== id));
+      if (colName === 'requirements') setRequirements((prev) => prev.filter((x) => x.id !== id));
+      if (colName === 'contracts') setContracts((prev) => prev.filter((x) => x.id !== id));
+      if (colName === 'staff') setStaffList((prev) => prev.filter((x) => x.id !== id));
+      if (colName === 'transactions') setTransactions((prev) => prev.filter((x) => x.id !== id));
+      return;
+    }
     try {
       await deleteDoc(doc(db, colName, id));
     } catch (err) {
@@ -401,18 +431,16 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const handleCreateOwner = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = generateValidDocId('owner');
-    try {
-      await setDoc(doc(db, 'owners', id), {
-        fullName: ownerForm.fullName.trim().slice(0, 120),
-        nationality: ownerForm.nationality.trim().slice(0, 60),
-        phone: ownerForm.phone.trim().slice(0, 30),
-        email: ownerForm.email.trim().slice(0, 120),
-        emiratesIdRef: ownerForm.emiratesIdRef.trim().slice(0, 40),
-        bankIbanRef: ownerForm.bankIbanRef.trim().slice(0, 60),
-        notes: ownerForm.notes.trim().slice(0, 800),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+    const newOwner: Omit<Owner, 'id'> = {
+      fullName: ownerForm.fullName.trim().slice(0, 120),
+      nationality: ownerForm.nationality.trim().slice(0, 60),
+      phone: ownerForm.phone.trim().slice(0, 30),
+      email: ownerForm.email.trim().slice(0, 120),
+      emiratesIdRef: ownerForm.emiratesIdRef.trim().slice(0, 40),
+      bankIbanRef: ownerForm.bankIbanRef.trim().slice(0, 60),
+      notes: ownerForm.notes.trim().slice(0, 800),
+    };
+    const resetForm = () => {
       setShowOwnerForm(false);
       setOwnerForm({
         fullName: '',
@@ -423,6 +451,19 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
         bankIbanRef: '',
         notes: '',
       });
+    };
+    if (!isAuthorizedAdmin) {
+      setOwners((prev) => [{ id, ...newOwner }, ...prev]);
+      resetForm();
+      return;
+    }
+    try {
+      await setDoc(doc(db, 'owners', id), {
+        ...newOwner,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      resetForm();
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `owners/${id}`);
     }
@@ -431,20 +472,18 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const handleCreateClient = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = generateValidDocId('client');
-    try {
-      await setDoc(doc(db, 'clients', id), {
-        fullName: clientForm.fullName.trim().slice(0, 120),
-        nationality: clientForm.nationality.trim().slice(0, 60),
-        phone: clientForm.phone.trim().slice(0, 30),
-        email: clientForm.email.trim().slice(0, 120),
-        clientType: clientForm.clientType,
-        budgetAed: Math.max(0, Number(clientForm.budgetAed) || 0),
-        preferredEmirate: clientForm.preferredEmirate.slice(0, 60),
-        assignedStaffId: clientForm.assignedStaffId.slice(0, 128),
-        notes: clientForm.notes.trim().slice(0, 800),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+    const newClient: Omit<Client, 'id'> = {
+      fullName: clientForm.fullName.trim().slice(0, 120),
+      nationality: clientForm.nationality.trim().slice(0, 60),
+      phone: clientForm.phone.trim().slice(0, 30),
+      email: clientForm.email.trim().slice(0, 120),
+      clientType: clientForm.clientType,
+      budgetAed: Math.max(0, Number(clientForm.budgetAed) || 0),
+      preferredEmirate: clientForm.preferredEmirate.slice(0, 60),
+      assignedStaffId: clientForm.assignedStaffId.slice(0, 128),
+      notes: clientForm.notes.trim().slice(0, 800),
+    };
+    const resetForm = () => {
       setShowClientForm(false);
       setClientForm({
         fullName: '',
@@ -457,6 +496,19 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
         assignedStaffId: '',
         notes: '',
       });
+    };
+    if (!isAuthorizedAdmin) {
+      setClients((prev) => [{ id, ...newClient }, ...prev]);
+      resetForm();
+      return;
+    }
+    try {
+      await setDoc(doc(db, 'clients', id), {
+        ...newClient,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      resetForm();
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `clients/${id}`);
     }
@@ -466,6 +518,12 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     reqId: string,
     updates: { status?: ClientRequirement['status']; assignedStaffId?: string },
   ) => {
+    if (!isAuthorizedAdmin) {
+      setRequirements((prev) =>
+        prev.map((item) => (item.id === reqId ? { ...item, ...updates } : item)),
+      );
+      return;
+    }
     try {
       await updateDoc(doc(db, 'requirements', reqId), {
         ...updates,
@@ -480,20 +538,28 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const handleCreateContract = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = generateValidDocId('contract');
+    const newContract: Omit<RentalContract, 'id'> = {
+      ejariNumber: contractForm.ejariNumber.trim().slice(0, 60),
+      propertyTitle: contractForm.propertyTitle.trim().slice(0, 140),
+      ownerName: contractForm.ownerName.trim().slice(0, 120),
+      tenantName: contractForm.tenantName.trim().slice(0, 120),
+      annualRentAed: Math.max(1000, Number(contractForm.annualRentAed)),
+      securityDepositAed: Math.max(0, Number(contractForm.securityDepositAed) || 0),
+      chequesCount: Math.min(12, Math.max(1, Number(contractForm.chequesCount) || 1)),
+      startDate: contractForm.startDate.slice(0, 20),
+      endDate: contractForm.endDate.slice(0, 20),
+      status: contractForm.status,
+      renewalCount: 0,
+      renewalNotes: contractForm.renewalNotes.trim().slice(0, 800),
+    };
+    if (!isAuthorizedAdmin) {
+      setContracts((prev) => [{ id, ...newContract }, ...prev]);
+      setShowContractForm(false);
+      return;
+    }
     try {
       await setDoc(doc(db, 'contracts', id), {
-        ejariNumber: contractForm.ejariNumber.trim().slice(0, 60),
-        propertyTitle: contractForm.propertyTitle.trim().slice(0, 140),
-        ownerName: contractForm.ownerName.trim().slice(0, 120),
-        tenantName: contractForm.tenantName.trim().slice(0, 120),
-        annualRentAed: Math.max(1000, Number(contractForm.annualRentAed)),
-        securityDepositAed: Math.max(0, Number(contractForm.securityDepositAed) || 0),
-        chequesCount: Math.min(12, Math.max(1, Number(contractForm.chequesCount) || 1)),
-        startDate: contractForm.startDate.slice(0, 20),
-        endDate: contractForm.endDate.slice(0, 20),
-        status: contractForm.status,
-        renewalCount: 0,
-        renewalNotes: contractForm.renewalNotes.trim().slice(0, 800),
+        ...newContract,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -504,23 +570,33 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   };
 
   const handleRenewContract = async (c: RentalContract) => {
+    const currentEnd = new Date(c.endDate);
+    const nextStart = new Date(currentEnd.getTime() + 86400000);
+    const nextEnd = new Date(nextStart);
+    nextEnd.setFullYear(nextEnd.getFullYear() + 1);
+    nextEnd.setDate(nextEnd.getDate() - 1);
+
+    const renewedRent = Math.round(c.annualRentAed * 1.05); // 5% standard RERA renewal adjustment
+    const nextCount = (c.renewalCount || 0) + 1;
+    const renewalUpdate = {
+      startDate: nextStart.toISOString().slice(0, 10),
+      endDate: nextEnd.toISOString().slice(0, 10),
+      annualRentAed: renewedRent,
+      status: 'renewed' as const,
+      renewalCount: nextCount,
+      renewalNotes: `Renewed (#${nextCount}) on ${new Date().toISOString().slice(0, 10)} (+5% RERA index).`,
+    };
+
+    if (!isAuthorizedAdmin) {
+      setContracts((prev) =>
+        prev.map((item) => (item.id === c.id ? { ...item, ...renewalUpdate } : item)),
+      );
+      return;
+    }
+
     try {
-      const currentEnd = new Date(c.endDate);
-      const nextStart = new Date(currentEnd.getTime() + 86400000);
-      const nextEnd = new Date(nextStart);
-      nextEnd.setFullYear(nextEnd.getFullYear() + 1);
-      nextEnd.setDate(nextEnd.getDate() - 1);
-
-      const renewedRent = Math.round(c.annualRentAed * 1.05); // 5% standard RERA renewal adjustment
-      const nextCount = (c.renewalCount || 0) + 1;
-
       await updateDoc(doc(db, 'contracts', c.id), {
-        startDate: nextStart.toISOString().slice(0, 10),
-        endDate: nextEnd.toISOString().slice(0, 10),
-        annualRentAed: renewedRent,
-        status: 'renewed',
-        renewalCount: nextCount,
-        renewalNotes: `Renewed (#${nextCount}) on ${new Date().toISOString().slice(0, 10)} (+5% RERA index).`,
+        ...renewalUpdate,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
@@ -532,23 +608,21 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = generateValidDocId('staff');
-    try {
-      await setDoc(doc(db, 'staff', id), {
-        fullName: staffForm.fullName.trim().slice(0, 120),
-        email: staffForm.email.trim().slice(0, 120),
-        phone: staffForm.phone.trim().slice(0, 30),
-        role: staffForm.role,
-        assignedEmirate: staffForm.assignedEmirate.trim().slice(0, 60),
-        reraOrnNumber: staffForm.reraOrnNumber.trim().slice(0, 40),
-        active: true,
-        canManageInventory: staffForm.canManageInventory,
-        canManageClientsOwners: staffForm.canManageClientsOwners,
-        canManageContracts: staffForm.canManageContracts,
-        canManageStaff: staffForm.canManageStaff,
-        canManageFinance: staffForm.canManageFinance,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+    const newStaff: Omit<StaffMember, 'id'> = {
+      fullName: staffForm.fullName.trim().slice(0, 120),
+      email: staffForm.email.trim().slice(0, 120),
+      phone: staffForm.phone.trim().slice(0, 30),
+      role: staffForm.role,
+      assignedEmirate: staffForm.assignedEmirate.trim().slice(0, 60),
+      reraOrnNumber: staffForm.reraOrnNumber.trim().slice(0, 40),
+      active: true,
+      canManageInventory: staffForm.canManageInventory,
+      canManageClientsOwners: staffForm.canManageClientsOwners,
+      canManageContracts: staffForm.canManageContracts,
+      canManageStaff: staffForm.canManageStaff,
+      canManageFinance: staffForm.canManageFinance,
+    };
+    const resetForm = () => {
       setShowStaffForm(false);
       setStaffForm({
         fullName: '',
@@ -563,6 +637,19 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
         canManageStaff: false,
         canManageFinance: false,
       });
+    };
+    if (!isAuthorizedAdmin) {
+      setStaffList((prev) => [{ id, ...newStaff }, ...prev]);
+      resetForm();
+      return;
+    }
+    try {
+      await setDoc(doc(db, 'staff', id), {
+        ...newStaff,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      resetForm();
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `staff/${id}`);
     }
@@ -578,6 +665,12 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
       | 'canManageStaff'
       | 'canManageFinance',
   ) => {
+    if (!isAuthorizedAdmin) {
+      setStaffList((prev) =>
+        prev.map((item) => (item.id === member.id ? { ...item, [field]: !member[field] } : item)),
+      );
+      return;
+    }
     try {
       await updateDoc(doc(db, 'staff', member.id), {
         [field]: !member[field],
@@ -592,16 +685,24 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const handleCreateTransaction = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = generateValidDocId('tx');
+    const newTx: Omit<FinancialTransaction, 'id'> = {
+      type: txForm.type,
+      category: txForm.category.trim().slice(0, 80),
+      amountAed: Math.max(1, Number(txForm.amountAed)),
+      date: txForm.date.slice(0, 20),
+      propertyTitle: txForm.propertyTitle.trim().slice(0, 140),
+      referenceNo: txForm.referenceNo.trim().slice(0, 60),
+      paymentMethod: txForm.paymentMethod,
+      description: txForm.description.trim().slice(0, 500),
+    };
+    if (!isAuthorizedAdmin) {
+      setTransactions((prev) => [{ id, ...newTx }, ...prev]);
+      setShowTxForm(false);
+      return;
+    }
     try {
       await setDoc(doc(db, 'transactions', id), {
-        type: txForm.type,
-        category: txForm.category.trim().slice(0, 80),
-        amountAed: Math.max(1, Number(txForm.amountAed)),
-        date: txForm.date.slice(0, 20),
-        propertyTitle: txForm.propertyTitle.trim().slice(0, 140),
-        referenceNo: txForm.referenceNo.trim().slice(0, 60),
-        paymentMethod: txForm.paymentMethod,
-        description: txForm.description.trim().slice(0, 500),
+        ...newTx,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -610,79 +711,6 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
       handleFirestoreError(err, OperationType.CREATE, `transactions/${id}`);
     }
   };
-
-  // --- Auth Gate Views ---
-  if (!authReady) {
-    return (
-      <div className="min-h-screen bg-[#0F1115] text-[#F9F7F3] flex items-center justify-center p-6">
-        <p className="text-sm text-[#B8B4AC]">
-          {isAr ? 'جاري التحقق من الجلسة...' : 'Verifying executive session...'}
-        </p>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="min-h-screen bg-[#0F1115] text-[#F9F7F3] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-[#161920] border border-[#272B36] rounded-2xl p-8 text-center">
-          <Shield className="w-10 h-10 text-[#C5A059] mx-auto mb-4" />
-          <h1 className="font-display text-3xl font-semibold">{t.signInTitle}</h1>
-          <p className="text-sm text-[#9C978E] mt-2 leading-relaxed">{t.signInBody}</p>
-          {authError && (
-            <div className="mt-4 p-3 rounded-lg bg-red-950/60 border border-red-800 text-xs text-red-200">
-              {authError}
-            </div>
-          )}
-          <button
-            type="button"
-            disabled={signingIn}
-            onClick={handleGoogleSignIn}
-            className="mt-6 w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-lg bg-[#C5A059] text-[#0F1115] font-semibold text-sm hover:bg-[#D4B06A] disabled:opacity-60 transition-colors cursor-pointer"
-          >
-            <LogIn className="w-4 h-4" />
-            <span>{t.signInBtn}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onBackToStorefront}
-            className="mt-4 text-xs text-[#9C978E] hover:text-[#F9F7F3] underline cursor-pointer"
-          >
-            {translations[lang].nav.backToStorefront}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!isAuthorizedAdmin) {
-    return (
-      <div className="min-h-screen bg-[#0F1115] text-[#F9F7F3] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-[#161920] border border-[#272B36] rounded-2xl p-8 text-center">
-          <Shield className="w-10 h-10 text-[#F59E0B] mx-auto mb-4" />
-          <h1 className="font-display text-2xl font-semibold">{t.unauthorizedTitle}</h1>
-          <p className="text-sm text-[#9C978E] mt-2 leading-relaxed">{t.unauthorizedBody}</p>
-          <p className="text-xs font-mono-num text-[#7D7972] mt-3">{user.email}</p>
-          <div className="mt-6 flex items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={onBackToStorefront}
-              className="px-4 py-2 rounded-lg border border-[#2D313C] text-xs font-medium text-[#D8D3C8] hover:bg-[#1E222B] cursor-pointer"
-            >
-              {translations[lang].nav.backToStorefront}
-            </button>
-            <button
-              type="button"
-              onClick={() => signOutUser()}
-              className="px-4 py-2 rounded-lg bg-[#C5A059] text-[#0F1115] text-xs font-semibold hover:bg-[#D4B06A] cursor-pointer"
-            >
-              {t.signOut}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   const navItems: Array<{ id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'reports', label: t.tabs.reports, icon: BarChart3 },
@@ -742,16 +770,18 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
           </button>
           <div className="flex items-center justify-between pt-1">
             <span className="text-[11px] text-[#8D8981] truncate max-w-[140px]">
-              {user.email}
+              {user?.email || (isAr ? 'وصول إداري مباشر' : 'Direct Admin Access')}
             </span>
-            <button
-              type="button"
-              onClick={() => signOutUser()}
-              title={t.signOut}
-              className="p-1.5 rounded-md text-[#9C978E] hover:text-[#F9F7F3] hover:bg-[#1E222B] cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            {user && (
+              <button
+                type="button"
+                onClick={() => signOutUser()}
+                title={t.signOut}
+                className="p-1.5 rounded-md text-[#9C978E] hover:text-[#F9F7F3] hover:bg-[#1E222B] cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
       </aside>
