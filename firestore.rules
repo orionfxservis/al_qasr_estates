@@ -1,0 +1,420 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Reusable Hardened Global Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Bootstrapped Super Admin (zero DB lookup — safe inside allow list)
+    function isSuperAdmin() {
+      return isEmailVerified() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'imfaisalhussain@gmail.com';
+    }
+
+    // Authoritative Admin check (for single-doc operations only; never used in allow list)
+    function isAdmin() {
+      return isSuperAdmin() ||
+        (isEmailVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, field) {
+      return !(field in data) || (data[field] is number);
+    }
+
+    function isOptionalBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function isValidStringList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxItems &&
+        (data[field].size() == 0 || (data[field][0] is string && data[field][0].size() <= 80))
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidProperty(data) {
+      return data.keys().hasAll([
+          'titleEn', 'titleAr', 'emirate', 'communityEn', 'communityAr',
+          'propertyType', 'listingType', 'priceAed', 'bedrooms', 'bathrooms',
+          'areaSqft', 'status', 'isPublished', 'isInvestmentOpportunity',
+          'lat', 'lng', 'tourPreset', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'titleEn', 'titleAr', 'emirate', 'communityEn', 'communityAr',
+          'propertyType', 'listingType', 'priceAed', 'bedrooms', 'bathrooms',
+          'areaSqft', 'status', 'isPublished', 'isInvestmentOpportunity',
+          'expectedRoiPct', 'appreciation5YrPct', 'goldenVisaEligible',
+          'paymentPlanEn', 'paymentPlanAr', 'descriptionEn', 'descriptionAr',
+          'imageUrl', 'lat', 'lng', 'tourPreset', 'ownerRefId',
+          'assignedStaffId', 'features', 'createdAt', 'updatedAt'
+        ]) &&
+        data.titleEn is string && data.titleEn.size() >= 3 && data.titleEn.size() <= 140 &&
+        data.titleAr is string && data.titleAr.size() >= 3 && data.titleAr.size() <= 140 &&
+        data.emirate in ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ras Al Khaimah'] &&
+        data.communityEn is string && data.communityEn.size() >= 2 && data.communityEn.size() <= 100 &&
+        data.communityAr is string && data.communityAr.size() >= 2 && data.communityAr.size() <= 100 &&
+        data.propertyType in ['Villa', 'Penthouse', 'Apartment', 'Mansion', 'Townhouse', 'Commercial'] &&
+        data.listingType in ['sale', 'rent'] &&
+        data.priceAed is number && data.priceAed > 0 && data.priceAed <= 1000000000 &&
+        data.bedrooms is number && data.bedrooms >= 0 && data.bedrooms <= 30 &&
+        data.bathrooms is number && data.bathrooms >= 0 && data.bathrooms <= 40 &&
+        data.areaSqft is number && data.areaSqft > 0 && data.areaSqft <= 500000 &&
+        data.status in ['available', 'reserved', 'rented', 'sold'] &&
+        data.isPublished is bool &&
+        data.isInvestmentOpportunity is bool &&
+        isOptionalNumber(data, 'expectedRoiPct') &&
+        isOptionalNumber(data, 'appreciation5YrPct') &&
+        isOptionalBool(data, 'goldenVisaEligible') &&
+        isOptionalString(data, 'paymentPlanEn', 120) &&
+        isOptionalString(data, 'paymentPlanAr', 120) &&
+        isOptionalString(data, 'descriptionEn', 1500) &&
+        isOptionalString(data, 'descriptionAr', 1500) &&
+        isOptionalString(data, 'imageUrl', 400) &&
+        data.lat is number && data.lat >= 22.0 && data.lat <= 27.0 &&
+        data.lng is number && data.lng >= 51.0 && data.lng <= 57.0 &&
+        data.tourPreset in ['palm_villa', 'downtown_sky', 'saadiyat_majlis', 'marina_penthouse', 'emirates_estate'] &&
+        isOptionalString(data, 'ownerRefId', 128) &&
+        isOptionalString(data, 'assignedStaffId', 128) &&
+        isValidStringList(data, 'features', 12) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRequirement(data) {
+      return data.keys().hasAll([
+          'clientName', 'phone', 'email', 'purpose', 'emirate',
+          'propertyType', 'budgetAed', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'clientName', 'phone', 'email', 'purpose', 'emirate',
+          'propertyType', 'budgetAed', 'bedrooms', 'preferredLanguage',
+          'propertyId', 'notes', 'status', 'assignedStaffId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 30 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.purpose in ['buy', 'rent', 'invest'] &&
+        data.emirate in ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ras Al Khaimah', 'Any'] &&
+        data.propertyType is string && data.propertyType.size() >= 2 && data.propertyType.size() <= 50 &&
+        data.budgetAed is number && data.budgetAed >= 0 && data.budgetAed <= 1000000000 &&
+        isOptionalNumber(data, 'bedrooms') &&
+        (!('preferredLanguage' in data) || data.preferredLanguage in ['en', 'ar']) &&
+        isOptionalString(data, 'propertyId', 128) &&
+        isOptionalString(data, 'notes', 1000) &&
+        data.status in ['new', 'contacted', 'viewing_scheduled', 'closed'] &&
+        isOptionalString(data, 'assignedStaffId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOwner(data) {
+      return data.keys().hasAll(['fullName', 'phone', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'fullName', 'nationality', 'phone', 'email',
+          'emiratesIdRef', 'bankIbanRef', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        isOptionalString(data, 'nationality', 60) &&
+        data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 30 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        isOptionalString(data, 'emiratesIdRef', 40) &&
+        isOptionalString(data, 'bankIbanRef', 60) &&
+        isOptionalString(data, 'notes', 800) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll(['fullName', 'phone', 'email', 'clientType', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'fullName', 'nationality', 'phone', 'email', 'clientType',
+          'budgetAed', 'preferredEmirate', 'assignedStaffId', 'notes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        isOptionalString(data, 'nationality', 60) &&
+        data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 30 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.clientType in ['buyer', 'tenant', 'investor'] &&
+        isOptionalNumber(data, 'budgetAed') &&
+        isOptionalString(data, 'preferredEmirate', 60) &&
+        isOptionalString(data, 'assignedStaffId', 128) &&
+        isOptionalString(data, 'notes', 800) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContract(data) {
+      return data.keys().hasAll([
+          'ejariNumber', 'propertyTitle', 'ownerName', 'tenantName',
+          'annualRentAed', 'chequesCount', 'startDate', 'endDate',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ejariNumber', 'propertyId', 'propertyTitle', 'ownerId', 'ownerName',
+          'tenantId', 'tenantName', 'annualRentAed', 'securityDepositAed',
+          'chequesCount', 'startDate', 'endDate', 'status', 'renewalCount',
+          'renewalNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ejariNumber is string && data.ejariNumber.size() >= 3 && data.ejariNumber.size() <= 60 &&
+        isOptionalString(data, 'propertyId', 128) &&
+        data.propertyTitle is string && data.propertyTitle.size() >= 2 && data.propertyTitle.size() <= 140 &&
+        isOptionalString(data, 'ownerId', 128) &&
+        data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 120 &&
+        isOptionalString(data, 'tenantId', 128) &&
+        data.tenantName is string && data.tenantName.size() >= 2 && data.tenantName.size() <= 120 &&
+        data.annualRentAed is number && data.annualRentAed > 0 && data.annualRentAed <= 100000000 &&
+        isOptionalNumber(data, 'securityDepositAed') &&
+        data.chequesCount is number && data.chequesCount >= 1 && data.chequesCount <= 12 &&
+        data.startDate is string && data.startDate.size() >= 8 && data.startDate.size() <= 20 &&
+        data.endDate is string && data.endDate.size() >= 8 && data.endDate.size() <= 20 &&
+        data.status in ['active', 'expiring_soon', 'renewal_pending', 'renewed', 'terminated'] &&
+        isOptionalNumber(data, 'renewalCount') &&
+        isOptionalString(data, 'renewalNotes', 800) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaff(data) {
+      return data.keys().hasAll([
+          'fullName', 'email', 'role', 'active',
+          'canManageInventory', 'canManageClientsOwners', 'canManageContracts',
+          'canManageStaff', 'canManageFinance', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fullName', 'email', 'phone', 'role', 'assignedEmirate',
+          'reraOrnNumber', 'active', 'canManageInventory',
+          'canManageClientsOwners', 'canManageContracts',
+          'canManageStaff', 'canManageFinance', 'createdAt', 'updatedAt'
+        ]) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        isOptionalString(data, 'phone', 30) &&
+        data.role in ['admin', 'manager', 'agent', 'accountant'] &&
+        isOptionalString(data, 'assignedEmirate', 60) &&
+        isOptionalString(data, 'reraOrnNumber', 40) &&
+        data.active is bool &&
+        data.canManageInventory is bool &&
+        data.canManageClientsOwners is bool &&
+        data.canManageContracts is bool &&
+        data.canManageStaff is bool &&
+        data.canManageFinance is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'type', 'category', 'amountAed', 'date', 'paymentMethod',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'type', 'category', 'amountAed', 'date', 'propertyId',
+          'propertyTitle', 'referenceNo', 'paymentMethod', 'description',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.type in ['income', 'expense'] &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 80 &&
+        data.amountAed is number && data.amountAed > 0 && data.amountAed <= 1000000000 &&
+        data.date is string && data.date.size() >= 8 && data.date.size() <= 20 &&
+        isOptionalString(data, 'propertyId', 128) &&
+        isOptionalString(data, 'propertyTitle', 140) &&
+        isOptionalString(data, 'referenceNo', 60) &&
+        data.paymentMethod in ['Bank Transfer', 'Cheque', 'Escrow', 'Card', 'Cash'] &&
+        isOptionalString(data, 'description', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'grantedBy', 'createdAt']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+        data.grantedBy == request.auth.uid &&
+        data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Blocks (Exhaustive Blueprint Coverage)
+    // -------------------------------------------------------------------------
+
+    // 1. Real Estate Inventory Listings (No Owner PII)
+    match /properties/{propertyId} {
+      allow get: if isValidId(propertyId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isSuperAdmin();
+      allow create: if isValidId(propertyId) && isValidProperty(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(propertyId) && isValidProperty(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleEn', 'titleAr', 'emirate', 'communityEn', 'communityAr',
+          'propertyType', 'listingType', 'priceAed', 'bedrooms', 'bathrooms',
+          'areaSqft', 'status', 'isPublished', 'isInvestmentOpportunity',
+          'expectedRoiPct', 'appreciation5YrPct', 'goldenVisaEligible',
+          'paymentPlanEn', 'paymentPlanAr', 'descriptionEn', 'descriptionAr',
+          'imageUrl', 'lat', 'lng', 'tourPreset', 'ownerRefId',
+          'assignedStaffId', 'features', 'updatedAt'
+        ]);
+      allow delete: if isValidId(propertyId) && isAdmin();
+    }
+
+    // 2. Client Property Requirements (Public Create with Strict Validation; Admin Read/Manage)
+    match /requirements/{requirementId} {
+      allow get: if isValidId(requirementId) && isAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(requirementId) && isValidRequirement(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(requirementId) && isValidRequirement(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedStaffId', 'notes', 'updatedAt']);
+      allow delete: if isValidId(requirementId) && isAdmin();
+    }
+
+    // 3. Property Owners (Confidential PII — Strictly Admin Only)
+    match /owners/{ownerId} {
+      allow get: if isValidId(ownerId) && isAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(ownerId) && isValidOwner(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(ownerId) && isValidOwner(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'nationality', 'phone', 'email',
+          'emiratesIdRef', 'bankIbanRef', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(ownerId) && isAdmin();
+    }
+
+    // 4. Registered Clients (Confidential PII — Strictly Admin Only)
+    match /clients/{clientId} {
+      allow get: if isValidId(clientId) && isAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(clientId) && isValidClient(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(clientId) && isValidClient(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'nationality', 'phone', 'email', 'clientType',
+          'budgetAed', 'preferredEmirate', 'assignedStaffId', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(clientId) && isAdmin();
+    }
+
+    // 5. Rental Contracts & Renewals (Strictly Admin Only)
+    match /contracts/{contractId} {
+      allow get: if isValidId(contractId) && isAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(contractId) && isValidContract(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(contractId) && isValidContract(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'ejariNumber', 'propertyId', 'propertyTitle', 'ownerId', 'ownerName',
+          'tenantId', 'tenantName', 'annualRentAed', 'securityDepositAed',
+          'chequesCount', 'startDate', 'endDate', 'status', 'renewalCount',
+          'renewalNotes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(contractId) && isAdmin();
+    }
+
+    // 6. Staff Roster & Permissions (Strictly Admin Only)
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && isAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(staffId) && isValidStaff(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(staffId) && isValidStaff(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'email', 'phone', 'role', 'assignedEmirate',
+          'reraOrnNumber', 'active', 'canManageInventory',
+          'canManageClientsOwners', 'canManageContracts',
+          'canManageStaff', 'canManageFinance', 'updatedAt'
+        ]);
+      allow delete: if isValidId(staffId) && isAdmin();
+    }
+
+    // 7. Financial Income & Expenses Ledger (Strictly Admin Only)
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && isAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(transactionId) && isValidTransaction(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(transactionId) && isValidTransaction(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'type', 'category', 'amountAed', 'date', 'propertyId',
+          'propertyTitle', 'referenceNo', 'paymentMethod', 'description', 'updatedAt'
+        ]);
+      allow delete: if isValidId(transactionId) && isAdmin();
+    }
+
+    // 8. Admin Registry (Strictly Super Admin Only)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isSuperAdmin() || (isEmailVerified() && request.auth.uid == adminId));
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(adminId) && isValidAdminUser(incoming()) &&
+        incoming().createdAt == request.time && isSuperAdmin();
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isSuperAdmin();
+    }
+  }
+}

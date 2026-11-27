@@ -1,0 +1,6 @@
+{
+  "name": "Al-Qasr Estates | UAE Luxury Real Estate & 3D Virtual Tours",
+  "description": "Ultra-modern UAE luxury real estate platform featuring interactive 3D virtual property tours, Google Maps explorer, UAE mortgage calculator, bilingual Arabic/English support, and complete real estate inventory, contract, staff, and financial management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

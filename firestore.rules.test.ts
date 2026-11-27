@@ -1,0 +1,183 @@
+/**
+ * Phase 0 Payload-First Security TDD Spec for Al-Qasr Estates Firestore Rules.
+ * Verifies the "Dirty Dozen" adversarial payloads are rejected with PERMISSION_DENIED.
+ */
+
+export interface DirtyDozenCase {
+  id: number;
+  name: string;
+  collection: string;
+  docId: string;
+  operation: 'create' | 'get' | 'list' | 'update' | 'delete';
+  auth: { uid?: string; email?: string; email_verified?: boolean } | null;
+  payload?: Record<string, unknown>;
+  expected: 'PERMISSION_DENIED';
+}
+
+export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
+  {
+    id: 1,
+    name: 'Shadow Field Injection on Requirement',
+    collection: 'requirements',
+    docId: 'req_shadow_1',
+    operation: 'create',
+    auth: null,
+    payload: {
+      clientName: 'Attacker',
+      phone: '+971500000001',
+      email: 'attacker@example.com',
+      purpose: 'buy',
+      emirate: 'Dubai',
+      propertyType: 'Villa',
+      budgetAed: 5000000,
+      status: 'new',
+      isVerified: true,
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 2,
+    name: 'Status Pre-Escalation on Requirement',
+    collection: 'requirements',
+    docId: 'req_status_2',
+    operation: 'create',
+    auth: null,
+    payload: {
+      clientName: 'Attacker',
+      phone: '+971500000002',
+      email: 'attacker@example.com',
+      purpose: 'buy',
+      emirate: 'Dubai',
+      propertyType: 'Villa',
+      budgetAed: 5000000,
+      status: 'closed',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 3,
+    name: 'Spoofed Client Timestamp',
+    collection: 'requirements',
+    docId: 'req_time_3',
+    operation: 'create',
+    auth: null,
+    payload: {
+      clientName: 'Attacker',
+      phone: '+971500000003',
+      email: 'attacker@example.com',
+      purpose: 'rent',
+      emirate: 'Dubai',
+      propertyType: 'Penthouse',
+      budgetAed: 450000,
+      status: 'new',
+      createdAt: '2020-01-01T00:00:00Z',
+      updatedAt: '2020-01-01T00:00:00Z',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 4,
+    name: 'ID Poisoning Attack',
+    collection: 'requirements',
+    docId: 'bad$id!poisoning*' + 'a'.repeat(150),
+    operation: 'create',
+    auth: null,
+    payload: {
+      clientName: 'Attacker',
+      phone: '+971500000004',
+      email: 'attacker@example.com',
+      purpose: 'buy',
+      emirate: 'Dubai',
+      propertyType: 'Villa',
+      budgetAed: 8000000,
+      status: 'new',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 5,
+    name: 'Unauthenticated Owner PII Read',
+    collection: 'owners',
+    docId: 'owner_1',
+    operation: 'get',
+    auth: null,
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 6,
+    name: 'Regular Signed-In User Reading Clients',
+    collection: 'clients',
+    docId: 'client_1',
+    operation: 'get',
+    auth: { uid: 'regular_user_1', email: 'visitor@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 7,
+    name: 'Unverified Admin Email Spoof',
+    collection: 'transactions',
+    docId: 'tx_1',
+    operation: 'get',
+    auth: { uid: 'spoof_uid', email: 'imfaisalhussain@gmail.com', email_verified: false },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 8,
+    name: 'Self-Assigned Admin Escalation',
+    collection: 'admins',
+    docId: 'regular_user_1',
+    operation: 'create',
+    auth: { uid: 'regular_user_1', email: 'visitor@example.com', email_verified: true },
+    payload: { email: 'visitor@example.com', grantedBy: 'regular_user_1' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 9,
+    name: 'Unauthorized Inventory Creation',
+    collection: 'properties',
+    docId: 'prop_fake_1',
+    operation: 'create',
+    auth: { uid: 'regular_user_1', email: 'visitor@example.com', email_verified: true },
+    payload: { titleEn: 'Fake Villa', priceAed: 100 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 10,
+    name: 'Oversized String Denial-of-Wallet',
+    collection: 'requirements',
+    docId: 'req_huge_10',
+    operation: 'create',
+    auth: null,
+    payload: {
+      clientName: 'Attacker',
+      phone: '+971500000010',
+      email: 'attacker@example.com',
+      purpose: 'invest',
+      emirate: 'Abu Dhabi',
+      propertyType: 'Mansion',
+      budgetAed: 12000000,
+      notes: 'X'.repeat(5000),
+      status: 'new',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 11,
+    name: 'Value Poisoning on Property Update',
+    collection: 'properties',
+    docId: 'prop_1',
+    operation: 'update',
+    auth: { uid: 'admin_uid', email: 'imfaisalhussain@gmail.com', email_verified: true },
+    payload: { priceAed: -9999 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 12,
+    name: 'Unpublished Property Scrape',
+    collection: 'properties',
+    docId: 'prop_draft_1',
+    operation: 'get',
+    auth: null,
+    expected: 'PERMISSION_DENIED',
+  },
+];
