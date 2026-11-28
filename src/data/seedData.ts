@@ -7,7 +7,7 @@ import type {
   StaffMember,
 } from '../types';
 
-export const HERO_IMAGE_URL = '/src/assets/images/hero_dubai_penthouse_1795794238178.jpg';
+export const HERO_IMAGE_URL = './src/assets/images/hero_dubai_penthouse_1795794238178.jpg';
 
 export const INITIAL_PROPERTIES: Property[] = [
   {
@@ -35,7 +35,7 @@ export const INITIAL_PROPERTIES: Property[] = [
       'Cantilevered warm limestone beachfront estate with private 35-meter sandy beach, formal Emirati Majlis, temperature-controlled infinity pool, private cinema, and panoramic Arabian Gulf sunset exposure.',
     descriptionAr:
       'فيلا شاطئية فاخرة من الحجر الجيري الدافئ مع شاطئ رملي خاص بطول 35 متراً، ومجلس إماراتي رسمي، ومسبح لامتناهي بتحكم حراري، وسينما خاصة وإطلالة بانورامية على الخليج العربي.',
-    imageUrl: '/src/assets/images/prop_palm_villa_1795794240330.jpg',
+    imageUrl: './src/assets/images/prop_palm_villa_1795794240330.jpg',
     lat: 25.1189,
     lng: 55.1342,
     tourPreset: 'palm_villa',
@@ -75,7 +75,7 @@ export const INITIAL_PROPERTIES: Property[] = [
       'High-floor full-fountain and Burj Khalifa view residence finished in book-matched Calacatta gold marble, bespoke walnut joinery, private elevator foyer, and 24-hour valet concierge.',
     descriptionAr:
       'شقة فاخرة في طابق مرتفع بإطلالة كاملة على برج خليفة والنافورة، تشطيبات رخام كالاكاتا الذهبي، خشب الجوز الفاخر، مصعد خاص وخدمة كونسيرج على مدار الساعة.',
-    imageUrl: '/src/assets/images/prop_downtown_residence_1795794238350.jpg',
+    imageUrl: './src/assets/images/prop_downtown_residence_1795794238350.jpg',
     lat: 25.1972,
     lng: 55.2744,
     tourPreset: 'downtown_sky',
@@ -114,7 +114,7 @@ export const INITIAL_PROPERTIES: Property[] = [
       'Sculpted sandstone arches paired with bronze geometric mashrabiya screens minutes from Louvre Abu Dhabi. Features dual family and formal Majlis wings, tranquil reflecting courtyard, and private yacht berth.',
     descriptionAr:
       'قصر معماري بأقواس الحجر الرملي ومشربيات برونزية هندسية على بُعد دقائق من اللوفر أبوظبي، يضم مجلسين منفصلين للعائلة والضيوف وفناء مائي ومرسى خاص لليخوت.',
-    imageUrl: '/src/assets/images/prop_saadiyat_mansion_1795794241222.jpg',
+    imageUrl: './src/assets/images/prop_saadiyat_mansion_1795794241222.jpg',
     lat: 24.5446,
     lng: 54.4342,
     tourPreset: 'saadiyat_majlis',
@@ -153,7 +153,7 @@ export const INITIAL_PROPERTIES: Property[] = [
       'Breathtaking double-height sky gallery overlooking Dubai Marina yachts and Bluewaters Island. Includes sculpted brass chandelier atrium, outdoor fire-lounge terrace, and private rooftop plunge pool.',
     descriptionAr:
       'بنتهاوس دوبلكس بسقف مزدوج الارتفاع يطل على يخوت مرسى دبي وجزيرة بلوواترز، يتميز بثريا نحاسية فنية وتراس مسائي فسيح ومسبح خاص.',
-    imageUrl: '/src/assets/images/prop_creek_penthouse_1795794241634.jpg',
+    imageUrl: './src/assets/images/prop_creek_penthouse_1795794241634.jpg',
     lat: 25.0805,
     lng: 55.1403,
     tourPreset: 'marina_penthouse',
@@ -192,7 +192,7 @@ export const INITIAL_PROPERTIES: Property[] = [
       'Monumental travertine colonnade mansion overlooking the championship Montgomery golf fairways. Encompasses a dedicated champagne-gold outdoor Majlis pergola, 25m lap pool, and wellness pavilion.',
     descriptionAr:
       'قصر استثنائي من رخام الترافرتين يطل مباشرة على ملاعب الجولف في تلال الإمارات، يضم مجلساً خارجياً بإطار ذهبي ومسبحاً بطول 25 متراً وجناحاً صحياً متكاملاً.',
-    imageUrl: '/src/assets/images/prop_emirates_hills_estate_1795794241580.jpg',
+    imageUrl: './src/assets/images/prop_emirates_hills_estate_1795794241580.jpg',
     lat: 25.0715,
     lng: 55.1718,
     tourPreset: 'emirates_estate',
@@ -231,7 +231,7 @@ export const INITIAL_PROPERTIES: Property[] = [
       'Elevated resort-branded sanctuary with private infinity plunge terrace facing the Dubai Marina skyline and sunset sea horizon, finished in honed travertine and champagne brass.',
     descriptionAr:
       'جناح بنتهاوس فاخر بتراس مسبح خاص يطل على أفق مرسى دبي والخليج العربي، بتشطيبات رخام الترافرتين والنحاس الذهبي.',
-    imageUrl: '/src/assets/images/hero_dubai_penthouse_1795794238178.jpg',
+    imageUrl: './src/assets/images/hero_dubai_penthouse_1795794238178.jpg',
     lat: 25.1304,
     lng: 55.1171,
     tourPreset: 'palm_villa',

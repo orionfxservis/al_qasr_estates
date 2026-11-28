@@ -121,9 +121,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     lat: 25.1189,
     lng: 55.1342,
     tourPreset: 'palm_villa' as TourPreset,
-    imageUrl: '/src/assets/images/prop_palm_villa_1795794240330.jpg',
+    imageUrl: './src/assets/images/prop_palm_villa_1795794240330.jpg',
     ownerRefId: '',
     assignedStaffId: '',
+    uploadedByAgentName: '',
   });
 
   const [ownerForm, setOwnerForm] = useState({
@@ -320,6 +321,12 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const handleCreateProperty = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = generateValidDocId('prop');
+    const resolvedAgentName = (
+      propForm.uploadedByAgentName.trim() ||
+      staffList.find((s) => s.id === propForm.assignedStaffId)?.fullName ||
+      ''
+    ).slice(0, 120);
+
     const newPropData: Omit<Property, 'id'> = {
       titleEn: propForm.titleEn.trim().slice(0, 140),
       titleAr: (propForm.titleAr.trim() || propForm.titleEn.trim()).slice(0, 140),
@@ -348,13 +355,20 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
       tourPreset: propForm.tourPreset,
       ownerRefId: propForm.ownerRefId.slice(0, 128),
       assignedStaffId: propForm.assignedStaffId.slice(0, 128),
+      ...(resolvedAgentName ? { uploadedByAgentName: resolvedAgentName } : {}),
       features: ['3D Virtual Tour Ready', 'Smart Home Automation', 'Concierge Access'],
     };
 
     if (!isAuthorizedAdmin) {
       setProperties((prev) => [{ id, ...newPropData }, ...prev]);
       setShowPropForm(false);
-      setPropForm((prev) => ({ ...prev, titleEn: '', titleAr: '' }));
+      setPropForm((prev) => ({
+        ...prev,
+        titleEn: '',
+        titleAr: '',
+        assignedStaffId: '',
+        uploadedByAgentName: '',
+      }));
       return;
     }
 
@@ -365,7 +379,13 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
         updatedAt: serverTimestamp(),
       });
       setShowPropForm(false);
-      setPropForm((prev) => ({ ...prev, titleEn: '', titleAr: '' }));
+      setPropForm((prev) => ({
+        ...prev,
+        titleEn: '',
+        titleAr: '',
+        assignedStaffId: '',
+        uploadedByAgentName: '',
+      }));
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `properties/${id}`);
     }
@@ -722,10 +742,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-[#0F1115] text-[#F9F7F3] flex">
+    <div className="flex-1 min-h-0 h-full overflow-hidden bg-[#0F1115] text-[#F9F7F3] flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex flex-col w-64 bg-[#13161C] border-e border-[#222630] shrink-0">
-        <div className="px-6 py-5 border-b border-[#222630]">
+      <aside className="hidden lg:flex flex-col w-64 h-full overflow-hidden bg-[#13161C] border-e border-[#222630] shrink-0">
+        <div className="px-6 py-5 border-b border-[#222630] shrink-0">
           <button
             type="button"
             onClick={onBackToStorefront}
@@ -758,7 +778,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
           })}
         </nav>
 
-        <div className="p-4 border-t border-[#222630] space-y-2.5">
+        <div className="p-4 border-t border-[#222630] space-y-2.5 shrink-0">
           <button
             type="button"
             disabled={seeding}
@@ -854,7 +874,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         <header className="h-16 px-4 sm:px-6 lg:px-8 border-b border-[#222630] bg-[#13161C] flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -882,7 +902,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
           </button>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto safe-pb">
+        <main className="flex-1 min-h-0 p-4 sm:p-6 lg:p-8 overflow-y-auto safe-pb">
           {/* 1. FINANCIAL PERFORMANCE REPORTS */}
           {activeTab === 'reports' && (
             <FinancialReportsTab
@@ -1030,16 +1050,34 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                   </select>
                   <select
                     value={propForm.assignedStaffId}
-                    onChange={(e) => setPropForm({ ...propForm, assignedStaffId: e.target.value })}
+                    onChange={(e) => {
+                      const nextStaffId = e.target.value;
+                      const matched = staffList.find((s) => s.id === nextStaffId);
+                      setPropForm({
+                        ...propForm,
+                        assignedStaffId: nextStaffId,
+                        uploadedByAgentName: matched
+                          ? matched.fullName
+                          : propForm.uploadedByAgentName,
+                      });
+                    }}
                     className="px-3 py-2 rounded-lg bg-[#0F1115] border border-[#2D313C] text-sm"
                   >
-                    <option value="">Assign Staff Advisor...</option>
+                    <option value="">{isAr ? 'اختر المستشار...' : 'Assign Staff Advisor...'}</option>
                     {staffList.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.fullName} ({s.role})
                       </option>
                     ))}
                   </select>
+                  <input
+                    placeholder={isAr ? 'اسم الوكيل (رافع العقار)' : 'Agent Name (Uploaded By)'}
+                    value={propForm.uploadedByAgentName}
+                    onChange={(e) =>
+                      setPropForm({ ...propForm, uploadedByAgentName: e.target.value })
+                    }
+                    className="px-3 py-2 rounded-lg bg-[#0F1115] border border-[#2D313C] text-sm"
+                  />
                   <label className="flex items-center gap-2 text-xs text-[#D8D3C8] px-2">
                     <input
                       type="checkbox"
@@ -1075,6 +1113,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                       <tr className="border-b border-[#272B36] text-xs text-[#9C978E]">
                         <th className="text-start py-3 px-4 font-medium">{isAr ? 'العقار' : 'Residence'}</th>
                         <th className="text-start py-3 px-4 font-medium">{isAr ? 'الإمارة' : 'Emirate'}</th>
+                        <th className="text-start py-3 px-4 font-medium">{isAr ? 'اسم الوكيل' : 'Agent Name'}</th>
                         <th className="text-end py-3 px-4 font-medium">{isAr ? 'السعر (درهم)' : 'Price (AED)'}</th>
                         <th className="text-start py-3 px-4 font-medium">{isAr ? 'الحالة' : 'Status'}</th>
                         <th className="text-center py-3 px-4 font-medium">{isAr ? 'فرصة استثمارية' : 'Investment'}</th>
@@ -1082,62 +1121,72 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#222630]">
-                      {properties.map((p) => (
-                        <tr key={p.id} className="hover:bg-[#1B1F28]">
-                          <td className="py-3 px-4">
-                            <p className="font-medium text-[#F9F7F3]">
-                              {isAr ? p.titleAr : p.titleEn}
-                            </p>
-                            <p className="text-xs text-[#8D8981]">
-                              {isAr ? p.communityAr : p.communityEn} · {p.bedrooms} BD · {p.areaSqft.toLocaleString()} sq.ft
-                            </p>
-                          </td>
-                          <td className="py-3 px-4 text-xs text-[#B8B4AC]">{p.emirate}</td>
-                          <td className="py-3 px-4 text-end font-mono-num text-[#F9F7F3]">
-                            {formatAed(p.priceAed, lang)}
-                          </td>
-                          <td className="py-3 px-4">
-                            <select
-                              value={p.status}
-                              onChange={(e) =>
-                                handleUpdatePropertyStatus(p, e.target.value as PropertyStatus)
-                              }
-                              className="bg-[#0F1115] border border-[#2D313C] rounded-md px-2 py-1 text-xs text-[#D8D3C8]"
-                            >
-                              <option value="available">Available</option>
-                              <option value="reserved">Reserved</option>
-                              <option value="rented">Rented</option>
-                              <option value="sold">Sold</option>
-                            </select>
-                          </td>
-                          <td className="py-3 px-4 text-center">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleInvestment(p)}
-                              className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
-                                p.isInvestmentOpportunity
-                                  ? 'bg-[#C5A059]/20 text-[#C5A059]'
-                                  : 'bg-[#222630] text-[#8D8981]'
-                              }`}
-                            >
-                              {p.isInvestmentOpportunity ? 'Featured' : 'Standard'}
-                            </button>
-                          </td>
-                          <td className="py-3 px-4 text-end">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteDoc('properties', p.id)}
-                              className="p-1.5 text-[#9C978E] hover:text-red-400 cursor-pointer"
-                              aria-label="Delete property"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                      {properties.map((p) => {
+                        const agentName =
+                          p.uploadedByAgentName ||
+                          staffList.find((s) => s.id === p.assignedStaffId)?.fullName ||
+                          (isAr ? 'غير محدد' : 'Unassigned');
+
+                        return (
+                          <tr key={p.id} className="hover:bg-[#1B1F28]">
+                            <td className="py-3 px-4">
+                              <p className="font-medium text-[#F9F7F3]">
+                                {isAr ? p.titleAr : p.titleEn}
+                              </p>
+                              <p className="text-xs text-[#8D8981]">
+                                {isAr ? p.communityAr : p.communityEn} · {p.bedrooms} BD · {p.areaSqft.toLocaleString()} sq.ft
+                              </p>
+                            </td>
+                            <td className="py-3 px-4 text-xs text-[#B8B4AC]">{p.emirate}</td>
+                            <td className="py-3 px-4 text-xs text-[#D8D3C8] font-medium whitespace-nowrap">
+                              {agentName}
+                            </td>
+                            <td className="py-3 px-4 text-end font-mono-num text-[#F9F7F3]">
+                              {formatAed(p.priceAed, lang)}
+                            </td>
+                            <td className="py-3 px-4">
+                              <select
+                                value={p.status}
+                                onChange={(e) =>
+                                  handleUpdatePropertyStatus(p, e.target.value as PropertyStatus)
+                                }
+                                className="bg-[#0F1115] border border-[#2D313C] rounded-md px-2 py-1 text-xs text-[#D8D3C8]"
+                              >
+                                <option value="available">Available</option>
+                                <option value="reserved">Reserved</option>
+                                <option value="rented">Rented</option>
+                                <option value="sold">Sold</option>
+                              </select>
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleInvestment(p)}
+                                className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                                  p.isInvestmentOpportunity
+                                    ? 'bg-[#C5A059]/20 text-[#C5A059]'
+                                    : 'bg-[#222630] text-[#8D8981]'
+                                }`}
+                              >
+                                {p.isInvestmentOpportunity ? 'Featured' : 'Standard'}
+                              </button>
+                            </td>
+                            <td className="py-3 px-4 text-end">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDoc('properties', p.id)}
+                                className="p-1.5 text-[#9C978E] hover:text-red-400 cursor-pointer"
+                                aria-label="Delete property"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                       {properties.length === 0 && (
                         <tr>
-                          <td colSpan={6} className="py-10 text-center text-sm text-[#8D8981]">
+                          <td colSpan={7} className="py-10 text-center text-sm text-[#8D8981]">
                             {isAr
                               ? 'لا توجد عقارات مخزنة بعد. انقر على "تحميل بيانات المحفظة الإماراتية" أو أضف عقاراً جديداً.'
                               : 'No properties in Firestore yet. Click "Load Sample UAE Portfolio" in the sidebar or add a new property.'}

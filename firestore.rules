@@ -80,7 +80,7 @@ service cloud.firestore {
           'expectedRoiPct', 'appreciation5YrPct', 'goldenVisaEligible',
           'paymentPlanEn', 'paymentPlanAr', 'descriptionEn', 'descriptionAr',
           'imageUrl', 'lat', 'lng', 'tourPreset', 'ownerRefId',
-          'assignedStaffId', 'features', 'createdAt', 'updatedAt'
+          'assignedStaffId', 'uploadedByAgentName', 'features', 'createdAt', 'updatedAt'
         ]) &&
         data.titleEn is string && data.titleEn.size() >= 3 && data.titleEn.size() <= 140 &&
         data.titleAr is string && data.titleAr.size() >= 3 && data.titleAr.size() <= 140 &&
@@ -109,6 +109,7 @@ service cloud.firestore {
         data.tourPreset in ['palm_villa', 'downtown_sky', 'saadiyat_majlis', 'marina_penthouse', 'emirates_estate'] &&
         isOptionalString(data, 'ownerRefId', 128) &&
         isOptionalString(data, 'assignedStaffId', 128) &&
+        isOptionalString(data, 'uploadedByAgentName', 120) &&
         isValidStringList(data, 'features', 12) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -292,7 +293,7 @@ service cloud.firestore {
           'expectedRoiPct', 'appreciation5YrPct', 'goldenVisaEligible',
           'paymentPlanEn', 'paymentPlanAr', 'descriptionEn', 'descriptionAr',
           'imageUrl', 'lat', 'lng', 'tourPreset', 'ownerRefId',
-          'assignedStaffId', 'features', 'updatedAt'
+          'assignedStaffId', 'uploadedByAgentName', 'features', 'updatedAt'
         ]);
       allow delete: if isValidId(propertyId) && isAdmin();
     }

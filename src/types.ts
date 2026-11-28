@@ -44,6 +44,7 @@ export interface Property {
   tourPreset: TourPreset;
   ownerRefId?: string;
   assignedStaffId?: string;
+  uploadedByAgentName?: string;
   features?: string[];
   createdAt?: unknown;
   updatedAt?: unknown;

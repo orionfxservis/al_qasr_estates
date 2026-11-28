@@ -32,6 +32,7 @@
         "tourPreset": { "type": "string", "enum": ["palm_villa", "downtown_sky", "saadiyat_majlis", "marina_penthouse", "emirates_estate"] },
         "ownerRefId": { "type": "string", "maxLength": 128 },
         "assignedStaffId": { "type": "string", "maxLength": 128 },
+        "uploadedByAgentName": { "type": "string", "maxLength": 120 },
         "features": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

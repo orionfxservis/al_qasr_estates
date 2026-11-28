@@ -297,7 +297,7 @@ export default function App() {
 
   if (viewMode === 'admin') {
     return (
-      <>
+      <div className="h-screen h-dvh flex flex-col overflow-hidden bg-[#0F1115]">
         {quotaBanner}
         <AdminConsole
           user={user}
@@ -305,7 +305,7 @@ export default function App() {
           lang={lang}
           onBackToStorefront={() => setViewMode('storefront')}
         />
-      </>
+      </div>
     );
   }
 
